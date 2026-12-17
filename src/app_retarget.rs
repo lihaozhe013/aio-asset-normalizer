@@ -7,6 +7,7 @@ use std::sync::{
 
 use crate::app::{App, ExportTaskResult, TaskKind};
 use crate::app_export::format_export_report;
+use crate::app_glb_batch::{GlbInspectorScope, GlbInspectorSection};
 use crate::modules::glb::{
     AnimationClipData, AnimationOutputMode, AnimationRuntime, GlbDocument, GlbExportPreset,
 };
@@ -58,6 +59,8 @@ impl App {
                 self.glb_retarget_target_path = Some(path.clone());
                 self.glb_retarget_export_selection = export_selection;
                 self.retarget_target_skin_index = 0;
+                self.glb_batch.scope = GlbInspectorScope::Current;
+                self.glb_batch.current_section = GlbInspectorSection::Retarget;
                 self.refresh_glb_retarget_mapping();
                 tracing::info!(
                     target: "glb_retarget",
@@ -214,6 +217,9 @@ impl App {
             return;
         };
         let mut export_selection = self.bvh_export_selection.clone();
+        // The inspector edits one target Skin; keep export selection aligned even
+        // when the export is triggered outside the Export section.
+        export_selection.skin_index = Some(self.retarget_target_skin_index);
         let Some(path) = rfd::FileDialog::new()
             .add_filter("GLB", &["glb"])
             .set_file_name(if clip_only {

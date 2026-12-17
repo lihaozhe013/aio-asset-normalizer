@@ -3,25 +3,28 @@ use crate::app_glb_batch::{GlbBatchFileStatus, GlbBatchPreflight};
 use crate::modules::glb::{
     AnimationOutputMode, BatchNameSelector, GlbExportPreset, RootMotionRemovalMode,
 };
+use crate::modules::ui::inspector;
 use crate::modules::ui::theme;
+use three_d::egui::{Button, Checkbox, ComboBox, RichText, TextEdit};
 
 pub fn render(app: &mut App, ui: &mut three_d::egui::Ui) {
-    use three_d::egui::*;
-
     let i18n = app.i18n.clone();
     let selected_count = app.file_tree.selected_count();
-    ui.heading(i18n.tr("glb.batch_title"));
-    ui.label(i18n.text(
-        "glb.batch_selected",
-        &[("count", selected_count.to_string())],
-    ));
+    inspector::detail_header(
+        ui,
+        i18n.tr("glb.batch_title"),
+        Some(&i18n.text(
+            "glb.batch_selected",
+            &[("count", selected_count.to_string())],
+        )),
+    );
     if selected_count == 0 {
         ui.colored_label(theme::WARNING, i18n.tr("glb.batch_select_hint"));
         return;
     }
 
     let previous_recipe = app.glb_batch.recipe.clone();
-    ui.collapsing(i18n.tr("glb.batch_recipe"), |ui| {
+    inspector::group(ui, i18n.tr("glb.batch_recipe"), |ui| {
         ComboBox::from_label(i18n.tr("glb.export_preset"))
             .selected_text(batch_preset_label(&i18n, app.glb_batch.recipe.preset))
             .show_ui(ui, |ui| {
@@ -39,7 +42,7 @@ pub fn render(app: &mut App, ui: &mut three_d::egui::Ui) {
             });
 
         let compact = app.glb_batch.recipe.preset != GlbExportPreset::PreserveAll;
-        ui.label(app.i18n.tr("glb.batch_scene_default"));
+        inspector::hint(ui, i18n.tr("glb.batch_scene_default"));
         ui.add_enabled_ui(compact, |ui| {
             render_name_selector(
                 ui,
@@ -49,7 +52,7 @@ pub fn render(app: &mut App, ui: &mut three_d::egui::Ui) {
                 &mut app.glb_batch.recipe.skin,
             );
         });
-        ui.label(i18n.tr("glb.batch_all_animations"));
+        inspector::hint(ui, i18n.tr("glb.batch_all_animations"));
 
         let mut output = app.glb_batch.recipe.animation_output;
         ComboBox::from_label(i18n.tr("glb.export_animation_output"))
@@ -110,12 +113,17 @@ pub fn render(app: &mut App, ui: &mut three_d::egui::Ui) {
                         i18n.tr("glb.export_root_motion_all"),
                     );
                 });
-            ui.label(match app.glb_batch.recipe.root_motion_removal_mode {
-                RootMotionRemovalMode::HorizontalXZ => {
-                    i18n.tr("glb.export_root_motion_horizontal_hint")
-                }
-                RootMotionRemovalMode::AllTranslation => i18n.tr("glb.export_root_motion_all_hint"),
-            });
+            inspector::hint(
+                ui,
+                match app.glb_batch.recipe.root_motion_removal_mode {
+                    RootMotionRemovalMode::HorizontalXZ => {
+                        i18n.tr("glb.export_root_motion_horizontal_hint")
+                    }
+                    RootMotionRemovalMode::AllTranslation => {
+                        i18n.tr("glb.export_root_motion_all_hint")
+                    }
+                },
+            );
             render_name_selector(
                 ui,
                 &i18n,
@@ -125,7 +133,7 @@ pub fn render(app: &mut App, ui: &mut three_d::egui::Ui) {
             );
         }
         if !compact {
-            ui.label(i18n.tr("glb.batch_preserve_hint"));
+            inspector::hint(ui, i18n.tr("glb.batch_preserve_hint"));
         }
     });
     if app.glb_batch.recipe.preset == GlbExportPreset::PreserveAll {
@@ -138,18 +146,19 @@ pub fn render(app: &mut App, ui: &mut three_d::egui::Ui) {
         app.invalidate_glb_batch_preflight();
     }
 
-    ui.separator();
-    ui.collapsing(i18n.tr("glb.batch_output"), |ui| {
-        ui.horizontal(|ui| {
-            if ui.button(i18n.tr("glb.batch_choose_output")).clicked() {
-                app.choose_glb_batch_output_root();
-            }
-            if let Some(path) = app.glb_batch.output_root.as_ref() {
-                ui.label(path.display().to_string());
-            } else {
-                ui.label(i18n.tr("glb.batch_no_output"));
-            }
-        });
+    inspector::group(ui, i18n.tr("glb.batch_output"), |ui| {
+        if ui.button(i18n.tr("glb.batch_choose_output")).clicked() {
+            app.choose_glb_batch_output_root();
+        }
+        if let Some(path) = app.glb_batch.output_root.as_ref() {
+            ui.label(
+                RichText::new(path.display().to_string())
+                    .monospace()
+                    .color(theme::TEXT_MUTED),
+            );
+        } else {
+            inspector::hint(ui, i18n.tr("glb.batch_no_output"));
+        }
         if ui
             .checkbox(
                 &mut app.glb_batch.overwrite_existing,
@@ -159,26 +168,27 @@ pub fn render(app: &mut App, ui: &mut three_d::egui::Ui) {
         {
             app.invalidate_glb_batch_preflight();
         }
-        ui.label(i18n.tr("glb.batch_output_layout"));
-        ui.label(i18n.tr("glb.batch_output_naming"));
+        inspector::hint(ui, i18n.tr("glb.batch_output_layout"));
+        inspector::hint(ui, i18n.tr("glb.batch_output_naming"));
     });
 
-    ui.separator();
     let can_preflight =
         !app.task_busy && !app.glb_batch.is_busy() && app.glb_batch.output_root.is_some();
-    if ui
-        .add_enabled(can_preflight, Button::new(i18n.tr("glb.batch_preflight")))
-        .clicked()
-    {
-        app.start_glb_batch_preflight();
-    }
     let can_export = !app.task_busy && !app.glb_batch.is_busy() && app.batch_preflight_is_current();
-    if ui
-        .add_enabled(can_export, Button::new(i18n.tr("glb.batch_export")))
-        .clicked()
-    {
-        app.start_glb_batch_export();
-    }
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(can_preflight, Button::new(i18n.tr("glb.batch_preflight")))
+            .clicked()
+        {
+            app.start_glb_batch_preflight();
+        }
+        if ui
+            .add_enabled(can_export, Button::new(i18n.tr("glb.batch_export")))
+            .clicked()
+        {
+            app.start_glb_batch_export();
+        }
+    });
     if app.glb_batch.is_busy() {
         ui.label(i18n.tr("glb.batch_busy"));
     }
@@ -187,7 +197,9 @@ pub fn render(app: &mut App, ui: &mut three_d::egui::Ui) {
     }
 
     if let Some(preflight) = app.glb_batch.preflight.clone() {
-        render_preflight(ui, app, &preflight);
+        inspector::group(ui, i18n.tr("glb.batch_results"), |ui| {
+            render_preflight(ui, app, &preflight);
+        });
     }
 }
 
@@ -198,8 +210,6 @@ fn render_name_selector(
     automatic_label_key: &str,
     selector: &mut BatchNameSelector,
 ) {
-    use three_d::egui::*;
-
     let exact = matches!(selector, BatchNameSelector::Exact(_));
     let mut mode = exact;
     ComboBox::from_label(label)
@@ -230,10 +240,6 @@ fn render_name_selector(
 }
 
 fn render_preflight(ui: &mut three_d::egui::Ui, app: &App, preflight: &GlbBatchPreflight) {
-    use three_d::egui::*;
-
-    ui.separator();
-    ui.label(app.i18n.tr("glb.batch_results"));
     let ready = preflight
         .entries
         .iter()
@@ -276,53 +282,50 @@ fn render_preflight(ui: &mut three_d::egui::Ui, app: &App, preflight: &GlbBatchP
             ("total", preflight.entries.len().to_string()),
         ],
     ));
-    ScrollArea::vertical()
-        .max_height(320.0)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            for entry in &preflight.entries {
-                let name = entry
-                    .input
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy();
-                let status = match entry.status {
-                    GlbBatchFileStatus::Ready => app.i18n.tr("glb.batch_status_ready"),
-                    GlbBatchFileStatus::ReadyWithWarnings => {
-                        app.i18n.tr("glb.batch_status_warning")
-                    }
-                    GlbBatchFileStatus::Error => app.i18n.tr("glb.batch_status_error"),
-                    GlbBatchFileStatus::Exporting => app.i18n.tr("glb.batch_status_exporting"),
-                    GlbBatchFileStatus::Succeeded => app.i18n.tr("glb.batch_status_success"),
-                    GlbBatchFileStatus::Failed => app.i18n.tr("glb.batch_status_failed"),
-                    GlbBatchFileStatus::Skipped => app.i18n.tr("glb.batch_status_skipped"),
-                };
-                ui.collapsing(format!("{name} — {status}"), |ui| {
-                    for warning in &entry.warnings {
-                        ui.colored_label(theme::WARNING, warning);
-                    }
-                    if let Some(error) = entry.error.as_ref() {
-                        ui.colored_label(theme::ERROR, error);
-                    }
-                    for output in &entry.outputs {
-                        ui.label(output.path.display().to_string());
-                        if let Some(report) = output.report.as_ref() {
-                            ui.label(format!(
-                                "{}: {} root-motion channels",
-                                app.i18n.tr("glb.batch_estimate"),
-                                report.root_motion_channels_modified
-                            ));
-                        }
-                    }
-                    for output in &entry.completed_outputs {
-                        ui.colored_label(
-                            theme::SUCCESS,
-                            format!("{}: {}", app.i18n.tr("glb.batch_written"), output.display()),
-                        );
-                    }
-                });
-            }
+    ui.add_space(4.0);
+    for entry in &preflight.entries {
+        let name = entry
+            .input
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy();
+        let (status_key, status_color) = match entry.status {
+            GlbBatchFileStatus::Ready => ("glb.batch_status_ready", theme::INFO),
+            GlbBatchFileStatus::ReadyWithWarnings => ("glb.batch_status_warning", theme::WARNING),
+            GlbBatchFileStatus::Error => ("glb.batch_status_error", theme::ERROR),
+            GlbBatchFileStatus::Exporting => ("glb.batch_status_exporting", theme::INFO),
+            GlbBatchFileStatus::Succeeded => ("glb.batch_status_success", theme::SUCCESS),
+            GlbBatchFileStatus::Failed => ("glb.batch_status_failed", theme::ERROR),
+            GlbBatchFileStatus::Skipped => ("glb.batch_status_skipped", theme::TEXT_MUTED),
+        };
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(name.as_ref()).strong());
+            ui.colored_label(status_color, app.i18n.tr(status_key));
         });
+        for warning in &entry.warnings {
+            ui.colored_label(theme::WARNING, warning);
+        }
+        if let Some(error) = entry.error.as_ref() {
+            ui.colored_label(theme::ERROR, error);
+        }
+        for output in &entry.outputs {
+            ui.label(output.path.display().to_string());
+            if let Some(report) = output.report.as_ref() {
+                ui.label(format!(
+                    "{}: {} root-motion channels",
+                    app.i18n.tr("glb.batch_estimate"),
+                    report.root_motion_channels_modified
+                ));
+            }
+        }
+        for output in &entry.completed_outputs {
+            ui.colored_label(
+                theme::SUCCESS,
+                format!("{}: {}", app.i18n.tr("glb.batch_written"), output.display()),
+            );
+        }
+        ui.separator();
+    }
 }
 
 fn batch_preset_label(i18n: &crate::modules::i18n::I18n, preset: GlbExportPreset) -> String {

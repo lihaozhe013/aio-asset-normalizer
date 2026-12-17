@@ -6,34 +6,43 @@ use crate::modules::glb::{
     RootMotionRemovalMode,
 };
 use crate::modules::i18n::I18n;
+use crate::modules::ui::inspector;
 use crate::modules::ui::theme;
 
 pub fn render(app: &mut App, ui: &mut three_d::egui::Ui) {
-    let Some(document) = app.glb.as_ref() else {
-        return;
-    };
-    let catalog = match document.export_catalog() {
-        Ok(catalog) => catalog,
-        Err(error) => {
+    let i18n = app.i18n.clone();
+    inspector::detail_header(ui, i18n.tr("glb.tab_export"), None);
+    let catalog = match app.glb.as_ref().map(|document| document.export_catalog()) {
+        Some(Ok(catalog)) => catalog,
+        Some(Err(error)) => {
             ui.colored_label(
                 theme::WARNING,
-                format!("{}: {error}", app.i18n.tr("glb.export_selection")),
+                format!("{}: {error}", i18n.tr("glb.export_selection")),
             );
+            return;
+        }
+        None => {
+            inspector::hint(ui, i18n.tr("glb.open_hint"));
             return;
         }
     };
     let mut selection = app.glb_export_selection.clone();
-    render_selection_controls(
-        ui,
-        &app.i18n,
-        document,
-        &catalog,
-        &mut selection,
-        true,
-        true,
-        true,
-    );
-    let (mut validation, summary, bin_size, fresh_estimate) = {
+    {
+        let Some(document) = app.glb.as_ref() else {
+            return;
+        };
+        render_selection_controls(
+            ui,
+            &i18n,
+            document,
+            &catalog,
+            &mut selection,
+            true,
+            true,
+            true,
+        );
+    }
+    let (validation, summary, bin_size, fresh_estimate) = {
         let Some(document) = app.glb.as_ref() else {
             return;
         };
@@ -43,6 +52,9 @@ pub fn render(app: &mut App, ui: &mut three_d::egui::Ui) {
             &app.glb_export_edits(app.bake_root_transform),
         ) {
             validation.errors.push(error.to_string());
+        }
+        if let Some(error) = app.glb_trim_settings_error(document) {
+            validation.errors.push(error);
         }
         let summary = document.summary();
         let bin_size = document.binary_size();
@@ -60,58 +72,97 @@ pub fn render(app: &mut App, ui: &mut three_d::egui::Ui) {
     if let Some(estimate) = fresh_estimate {
         app.glb_export_estimate = Some((selection.clone(), estimate));
     }
-    if let Some(error) = app.glb_trim_settings_error(document) {
-        validation.errors.push(error);
-    }
-    render_validation(ui, &app.i18n, &validation);
-    ui.label(format!(
-        "{}: {} scenes, {} nodes, {} meshes, {} materials, {} skins, {} animations, {} images, {} bytes BIN",
-        app.i18n.tr("glb.export_source"),
-        summary.scenes,
-        summary.nodes,
-        summary.meshes,
-        summary.materials,
-        summary.skins,
-        summary.animations,
-        summary.images,
-        bin_size,
-    ));
+    ui.add_space(6.0);
+    render_validation(ui, &i18n, &validation);
+    inspector::group_title(ui, i18n.tr("glb.export_source"));
+    inspector::key_value_grid(
+        ui,
+        "glb_export_source_grid",
+        &[
+            (i18n.tr("glb.scenes").to_owned(), summary.scenes.to_string()),
+            (i18n.tr("glb.nodes").to_owned(), summary.nodes.to_string()),
+            (i18n.tr("glb.meshes").to_owned(), summary.meshes.to_string()),
+            (
+                i18n.tr("glb.materials").to_owned(),
+                summary.materials.to_string(),
+            ),
+            (i18n.tr("glb.skins").to_owned(), summary.skins.to_string()),
+            (
+                i18n.tr("glb.animations").to_owned(),
+                summary.animations.to_string(),
+            ),
+            (i18n.tr("glb.images").to_owned(), summary.images.to_string()),
+            (i18n.tr("glb.bin_size").to_owned(), bin_size.to_string()),
+        ],
+    );
+    ui.add_space(6.0);
     if validation.is_valid() {
         if let Some((_, estimate)) = app.glb_export_estimate.as_ref() {
             match estimate {
                 Ok(report) => {
-                    ui.label(format!(
-                        "{}: {} scenes, {} nodes, {} meshes, {} materials, {} skins, {} animations, {} images, {} bytes BIN / {} bytes GLB",
-                        app.i18n.tr("glb.export_estimate"),
-                        report.output.scenes,
-                        report.output.nodes,
-                        report.output.meshes,
-                        report.output.materials,
-                        report.output.skins,
-                        report.output.animations,
-                        report.output.images,
-                        report.output_bin_bytes,
-                        report.output_glb_bytes,
-                    ));
+                    inspector::group_title(ui, i18n.tr("glb.export_estimate"));
+                    inspector::key_value_grid(
+                        ui,
+                        "glb_export_estimate_grid",
+                        &[
+                            (
+                                i18n.tr("glb.scenes").to_owned(),
+                                report.output.scenes.to_string(),
+                            ),
+                            (
+                                i18n.tr("glb.nodes").to_owned(),
+                                report.output.nodes.to_string(),
+                            ),
+                            (
+                                i18n.tr("glb.meshes").to_owned(),
+                                report.output.meshes.to_string(),
+                            ),
+                            (
+                                i18n.tr("glb.materials").to_owned(),
+                                report.output.materials.to_string(),
+                            ),
+                            (
+                                i18n.tr("glb.skins").to_owned(),
+                                report.output.skins.to_string(),
+                            ),
+                            (
+                                i18n.tr("glb.animations").to_owned(),
+                                report.output.animations.to_string(),
+                            ),
+                            (
+                                i18n.tr("glb.images").to_owned(),
+                                report.output.images.to_string(),
+                            ),
+                            (
+                                i18n.tr("glb.bin_size").to_owned(),
+                                report.output_bin_bytes.to_string(),
+                            ),
+                            (
+                                i18n.tr("glb.glb_size").to_owned(),
+                                report.output_glb_bytes.to_string(),
+                            ),
+                        ],
+                    );
                 }
                 Err(error) => {
                     ui.colored_label(
                         theme::WARNING,
-                        format!("{}: {error}", app.i18n.tr("glb.export_estimate")),
+                        format!("{}: {error}", i18n.tr("glb.export_estimate")),
                     );
                 }
             }
         }
-        ui.colored_label(theme::INFO, app.i18n.tr("glb.export_estimate_hint"));
+        inspector::hint(ui, i18n.tr("glb.export_estimate_hint"));
     }
+    ui.add_space(6.0);
     ui.checkbox(
         &mut app.output_overwrite,
-        app.i18n.tr("common.overwrite_outputs"),
+        i18n.tr("common.overwrite_outputs"),
     );
     app.glb_export_selection = selection;
     if app.task_busy {
-        ui.label(app.i18n.tr("glb.export_busy"));
-    } else if ui.button(app.i18n.tr("glb.export_button")).clicked() {
+        ui.label(i18n.tr("glb.export_busy"));
+    } else if ui.button(i18n.tr("glb.export_button")).clicked() {
         app.export_glb();
     }
 }
@@ -131,115 +182,109 @@ pub fn render_selection_controls(
 ) {
     use three_d::egui::*;
 
-    let title = i18n.tr("glb.export_selection").to_owned();
-    ui.collapsing(title, |ui| {
-        let previous_preset = selection.preset;
-        ComboBox::from_label(i18n.tr("glb.export_preset"))
-            .selected_text(preset_label(i18n, selection.preset))
+    let previous_preset = selection.preset;
+    ComboBox::from_label(i18n.tr("glb.export_preset"))
+        .selected_text(preset_label(i18n, selection.preset))
+        .show_ui(ui, |ui| {
+            for preset in [
+                GlbExportPreset::PreserveAll,
+                GlbExportPreset::CharacterPackage,
+                GlbExportPreset::SkeletonAnimation,
+            ] {
+                ui.selectable_value(&mut selection.preset, preset, preset_label(i18n, preset));
+            }
+        });
+    if previous_preset != selection.preset {
+        if selection.preset == GlbExportPreset::PreserveAll {
+            selection.animation_output = AnimationOutputMode::Combined;
+            selection.remove_root_motion = false;
+            selection.root_motion_removal_mode = RootMotionRemovalMode::default();
+            selection.root_motion_node_override = None;
+        }
+        if selection.preset != GlbExportPreset::PreserveAll && selection.selected_nodes.is_empty() {
+            selection.selected_nodes = catalog
+                .scenes
+                .get(selection.scene_index)
+                .map(|scene| scene.roots.iter().copied().collect())
+                .unwrap_or_default();
+        }
+        if selection.preset == GlbExportPreset::SkeletonAnimation && selection.skin_index.is_none()
+        {
+            selection.skin_index = catalog.skins.first().map(|skin| skin.index);
+        }
+    }
+
+    if catalog.scenes.is_empty() {
+        ui.colored_label(theme::WARNING, i18n.tr("glb.export_no_scenes"));
+    } else {
+        let previous_scene = selection.scene_index;
+        selection.scene_index = selection
+            .scene_index
+            .min(catalog.scenes.len().saturating_sub(1));
+        ComboBox::from_label(i18n.tr("glb.export_scene"))
+            .selected_text(scene_label(i18n, catalog, selection.scene_index))
             .show_ui(ui, |ui| {
-                for preset in [
-                    GlbExportPreset::PreserveAll,
-                    GlbExportPreset::CharacterPackage,
-                    GlbExportPreset::SkeletonAnimation,
-                ] {
-                    ui.selectable_value(&mut selection.preset, preset, preset_label(i18n, preset));
+                for scene in &catalog.scenes {
+                    ui.selectable_value(
+                        &mut selection.scene_index,
+                        scene.index,
+                        scene_label_from_scene(scene),
+                    );
                 }
             });
-        if previous_preset != selection.preset {
-            if selection.preset == GlbExportPreset::PreserveAll {
-                selection.animation_output = AnimationOutputMode::Combined;
-                selection.remove_root_motion = false;
-                selection.root_motion_removal_mode = RootMotionRemovalMode::default();
-                selection.root_motion_node_override = None;
-            }
-            if selection.preset != GlbExportPreset::PreserveAll
-                && selection.selected_nodes.is_empty()
-            {
-                selection.selected_nodes = catalog
-                    .scenes
-                    .get(selection.scene_index)
-                    .map(|scene| scene.roots.iter().copied().collect())
-                    .unwrap_or_default();
-            }
-            if selection.preset == GlbExportPreset::SkeletonAnimation
-                && selection.skin_index.is_none()
-            {
-                selection.skin_index = catalog.skins.first().map(|skin| skin.index);
-            }
+        if previous_scene != selection.scene_index {
+            selection.selected_nodes = catalog
+                .scenes
+                .get(selection.scene_index)
+                .map(|scene| scene.roots.iter().copied().collect())
+                .unwrap_or_default();
+            selection.selected_primitives.clear();
         }
+    }
 
-        if catalog.scenes.is_empty() {
-            ui.colored_label(theme::WARNING, i18n.tr("glb.export_no_scenes"));
+    if show_skin {
+        if catalog.skins.is_empty() {
+            ui.colored_label(theme::WARNING, i18n.tr("glb.export_no_skins"));
         } else {
-            let previous_scene = selection.scene_index;
-            selection.scene_index = selection
-                .scene_index
-                .min(catalog.scenes.len().saturating_sub(1));
-            ComboBox::from_label(i18n.tr("glb.export_scene"))
-                .selected_text(scene_label(i18n, catalog, selection.scene_index))
+            selection.skin_index = selection
+                .skin_index
+                .filter(|index| *index < catalog.skins.len());
+            ComboBox::from_label(i18n.tr("glb.export_skin"))
+                .selected_text(skin_label(i18n, catalog, selection.skin_index))
                 .show_ui(ui, |ui| {
-                    for scene in &catalog.scenes {
+                    ui.selectable_value(
+                        &mut selection.skin_index,
+                        None,
+                        i18n.tr("glb.export_no_skin"),
+                    );
+                    for skin in &catalog.skins {
                         ui.selectable_value(
-                            &mut selection.scene_index,
-                            scene.index,
-                            scene_label_from_scene(scene),
+                            &mut selection.skin_index,
+                            Some(skin.index),
+                            format!(
+                                "{} ({} {})",
+                                skin.name,
+                                skin.joint_count,
+                                i18n.tr("bvh.joints")
+                            ),
                         );
                     }
                 });
-            if previous_scene != selection.scene_index {
-                selection.selected_nodes = catalog
-                    .scenes
-                    .get(selection.scene_index)
-                    .map(|scene| scene.roots.iter().copied().collect())
-                    .unwrap_or_default();
-                selection.selected_primitives.clear();
-            }
         }
+    }
 
-        if show_skin {
-            if catalog.skins.is_empty() {
-                ui.colored_label(theme::WARNING, i18n.tr("glb.export_no_skins"));
-            } else {
-                selection.skin_index = selection
-                    .skin_index
-                    .filter(|index| *index < catalog.skins.len());
-                ComboBox::from_label(i18n.tr("glb.export_skin"))
-                    .selected_text(skin_label(i18n, catalog, selection.skin_index))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(
-                            &mut selection.skin_index,
-                            None,
-                            i18n.tr("glb.export_no_skin"),
-                        );
-                        for skin in &catalog.skins {
-                            ui.selectable_value(
-                                &mut selection.skin_index,
-                                Some(skin.index),
-                                format!(
-                                    "{} ({} {})",
-                                    skin.name,
-                                    skin.joint_count,
-                                    i18n.tr("bvh.joints")
-                                ),
-                            );
-                        }
-                    });
-            }
-        }
+    if selection.preset == GlbExportPreset::CharacterPackage {
+        render_node_selection(ui, i18n, catalog, selection);
+    } else if selection.preset == GlbExportPreset::SkeletonAnimation {
+        ui.label(i18n.tr("glb.export_skeleton_hint"));
+    }
 
-        if selection.preset == GlbExportPreset::CharacterPackage {
-            render_node_selection(ui, i18n, catalog, selection);
-        } else if selection.preset == GlbExportPreset::SkeletonAnimation {
-            ui.label(i18n.tr("glb.export_skeleton_hint"));
-        }
-
-        if show_animations {
-            render_animation_selection(ui, i18n, catalog, selection);
-        }
-        if show_root_motion {
-            render_root_motion_controls(ui, i18n, document, catalog, selection);
-        }
-    });
+    if show_animations {
+        render_animation_selection(ui, i18n, catalog, selection);
+    }
+    if show_root_motion {
+        render_root_motion_controls(ui, i18n, document, catalog, selection);
+    }
 }
 
 fn render_node_selection(

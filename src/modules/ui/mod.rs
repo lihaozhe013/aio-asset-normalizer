@@ -10,6 +10,7 @@ pub mod fonts;
 pub mod glb_batch_panel;
 pub mod glb_export_panel;
 pub mod glb_inspector;
+pub mod inspector;
 pub mod log_viewer;
 pub mod main_panel;
 pub mod menu_bar;

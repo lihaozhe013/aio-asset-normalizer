@@ -19,15 +19,19 @@ pub(crate) enum GlbInspectorScope {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum GlbSingleTab {
-    Inspect,
+pub(crate) enum GlbInspectorSection {
+    Overview,
+    Skeleton,
+    Transform,
+    Animation,
+    Resources,
     Retarget,
     Export,
 }
 
 pub(crate) struct GlbBatchState {
     pub(crate) scope: GlbInspectorScope,
-    pub(crate) single_tab: GlbSingleTab,
+    pub(crate) current_section: GlbInspectorSection,
     pub(crate) recipe: GlbBatchRecipe,
     pub(crate) output_root: Option<PathBuf>,
     pub(crate) overwrite_existing: bool,
@@ -44,7 +48,7 @@ impl Default for GlbBatchState {
     fn default() -> Self {
         Self {
             scope: GlbInspectorScope::Current,
-            single_tab: GlbSingleTab::Inspect,
+            current_section: GlbInspectorSection::Overview,
             recipe: GlbBatchRecipe::default(),
             output_root: None,
             overwrite_existing: false,

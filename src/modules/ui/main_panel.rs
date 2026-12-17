@@ -8,7 +8,7 @@ use crate::modules::ui::{
 use egui_phosphor::regular::{ARROWS_CLOCKWISE, CUBE, PERSON_SIMPLE_RUN, PLUGS_CONNECTED};
 #[cfg(not(target_os = "macos"))]
 use three_d::egui::Key;
-use three_d::egui::{self, Panel, ScrollArea};
+use three_d::egui::{self, Panel};
 
 pub fn render_ui(
     app: &mut App,
@@ -123,14 +123,12 @@ pub fn render_ui(
     if app.page.uses_viewport() {
         Panel::right("inspector")
             .resizable(true)
-            .default_size(320.0)
-            .min_size(250.0)
-            .show_inside(ui, |ui| {
-                ScrollArea::vertical().show(ui, |ui| match app.page {
-                    Page::GlbEditor => glb_inspector::render(app, ui),
-                    Page::BvhStudio => bvh_inspector::render(app, ui),
-                    Page::FbxConverter | Page::ConnectAi => {}
-                });
+            .default_size(520.0)
+            .min_size(380.0)
+            .show_inside(ui, |ui| match app.page {
+                Page::GlbEditor => glb_inspector::render(app, ui),
+                Page::BvhStudio => bvh_inspector::render(app, ui),
+                Page::FbxConverter | Page::ConnectAi => {}
             });
     }
 

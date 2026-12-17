@@ -5,8 +5,9 @@ use std::sync::{
 };
 use std::time::Instant;
 
+use crate::app_bvh::BvhInspectorSection;
 use crate::app_fbx_converter::ConverterFileState;
-use crate::app_glb_batch::GlbBatchState;
+use crate::app_glb_batch::{GlbBatchState, GlbInspectorSection};
 use crate::app_mcp_setup::McpSetupState;
 use crate::modules::blender::task::ConverterMessage;
 use crate::modules::preferences::FileTreePreferences;
@@ -57,6 +58,7 @@ pub struct App {
     pub(crate) bvh_export_selection: GlbExportSelection,
     pub bvh: Option<BvhDocument>,
     pub bvh_path: Option<PathBuf>,
+    pub(crate) bvh_inspector_section: BvhInspectorSection,
     pub mapping: Option<MappingFile>,
     pub mapping_path: Option<PathBuf>,
     pub retarget_plan: Option<RetargetPlan>,
@@ -204,6 +206,7 @@ impl App {
             bvh_export_selection: GlbExportSelection::default(),
             bvh: None,
             bvh_path: None,
+            bvh_inspector_section: BvhInspectorSection::Overview,
             mapping: None,
             mapping_path: None,
             retarget_plan: None,
@@ -814,6 +817,8 @@ impl App {
                 self.bvh_export_selection = GlbExportSelection::default();
                 self.bvh = None;
                 self.bvh_path = None;
+                self.bvh_inspector_section = BvhInspectorSection::Overview;
+                self.glb_batch.current_section = GlbInspectorSection::Overview;
                 self.mapping = None;
                 self.mapping_path = None;
                 self.retarget_plan = None;

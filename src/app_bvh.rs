@@ -8,6 +8,16 @@ use crate::modules::retarget;
 use crate::modules::ui::menu_bar::Page;
 use crate::modules::viewport::skeleton_visual::SkeletonPose;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BvhInspectorSection {
+    Overview,
+    Skeleton,
+    Motion,
+    Target,
+    Retarget,
+    Export,
+}
+
 impl App {
     pub(crate) fn set_bvh_unit_from_ui(&mut self, unit: &str) {
         if !matches!(unit, "m" | "cm" | "mm") {
@@ -42,6 +52,8 @@ impl App {
                 self.bvh_target_path = Some(path.to_path_buf());
                 self.bvh_export_selection = export_selection;
                 self.retarget_target_skin_index = 0;
+                self.bvh_export_selection.skin_index = Some(0);
+                self.bvh_inspector_section = BvhInspectorSection::Target;
                 self.needs_bvh_target_reload = true;
                 self.refresh_retarget_plan();
                 self.refresh_v2_retarget_mapping();

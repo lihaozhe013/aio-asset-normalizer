@@ -30,7 +30,9 @@ All text tokens keep at least 4.5:1 contrast on `PANEL`.
 2. Status messages map to exactly one token: use `SUCCESS`/`WARNING`/`ERROR`;
    neutral hints use `INFO`, passive hints use `TEXT_MUTED`.
 3. Tab-like navigation uses `tabs::segmented`; do not build new
-   `selectable_label` tab rows.
+   `selectable_label` tab rows. Right-side inspectors use the `inspector`
+   module: a vertical navigation column selects the active detail section, and
+   detail sections must not hide their controls inside collapsible headers.
 4. Icon-only buttons need `.on_hover_text(...)` and a minimum 28 px hit size.
 5. Empty viewport states use `empty_state::render`.
 6. The viewport clear color must stay aligned with `BG` through
