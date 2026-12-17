@@ -1,17 +1,13 @@
 use crate::app::App;
-use crate::modules::mcp_setup::{self, McpLaunchSpec, McpPromptMode, McpSetupError};
+use crate::modules::mcp_setup::{self, McpLaunchSpec, McpSetupError};
 
 /// State for the Connect AI page.
 ///
-/// The state lives on [`App`] for the whole session so the selected prompt
-/// mode and copy feedback survive page switches; only the launch detection
-/// refreshes when the page is entered.
+/// The state lives on [`App`] for the whole session so copy feedback survives
+/// page switches; only the launch detection refreshes when the page is entered.
 #[derive(Default)]
 pub(crate) struct McpSetupState {
-    mode: McpPromptMode,
     launch: Option<Result<McpLaunchSpec, McpSetupError>>,
-    prompt: Option<String>,
-    prompt_error: Option<String>,
     copy_status: CopyStatus,
     clipboard: Option<arboard::Clipboard>,
 }
@@ -28,82 +24,49 @@ pub(crate) enum CopyStatus {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CopyFailure {
-    /// No prompt is available because the MCP launch spec is unusable.
-    NoPrompt,
+    /// The launch spec is unusable, so there is no path or argument to copy.
+    Unavailable,
     /// The system clipboard could not be opened; `None` when the OS gave no
     /// error detail.
     ClipboardOpen(Option<String>),
-    /// The prompt could not be written to the clipboard.
+    /// The copied text could not be written to the clipboard.
     ClipboardWrite(String),
 }
 
 impl McpSetupState {
-    pub(crate) fn mode(&self) -> McpPromptMode {
-        self.mode
-    }
-
-    /// Switch the prompt mode and rebuild the prompt. Switching to the
-    /// current mode keeps the prompt and copy status untouched.
-    pub(crate) fn set_mode(&mut self, mode: McpPromptMode) {
-        if self.mode == mode {
-            return;
-        }
-        self.mode = mode;
-        self.refresh_prompt();
-    }
-
     pub(crate) fn launch(&self) -> Option<&Result<McpLaunchSpec, McpSetupError>> {
         self.launch.as_ref()
-    }
-
-    pub(crate) fn prompt(&self) -> Option<&str> {
-        self.prompt.as_deref()
-    }
-
-    pub(crate) fn prompt_error(&self) -> Option<&str> {
-        self.prompt_error.as_deref()
     }
 
     pub(crate) fn copy_status(&self) -> &CopyStatus {
         &self.copy_status
     }
 
-    /// Re-detect the MCP launch spec and rebuild the prompt from scratch.
+    /// Re-detect the MCP launch spec from the running installation.
     pub(crate) fn refresh(&mut self) {
-        let launch = mcp_setup::detect_launch_spec();
-        let (prompt, prompt_error) = match &launch {
-            Ok(spec) => match build_prompt(self.mode, spec) {
-                Ok(prompt) => (Some(prompt), None),
-                Err(error) => (None, Some(error.to_string())),
-            },
-            Err(error) => (None, Some(error.to_string())),
-        };
-        self.prompt = prompt;
-        self.prompt_error = prompt_error;
-        self.launch = Some(launch);
+        self.launch = Some(mcp_setup::detect_launch_spec());
         self.copy_status = CopyStatus::Idle;
     }
 
-    fn refresh_prompt(&mut self) {
-        let Some(Ok(spec)) = self.launch.as_ref() else {
-            return;
-        };
-        match build_prompt(self.mode, spec) {
-            Ok(prompt) => {
-                self.prompt = Some(prompt);
-                self.prompt_error = None;
-            }
-            Err(error) => {
-                self.prompt = None;
-                self.prompt_error = Some(error.to_string());
-            }
-        }
-        self.copy_status = CopyStatus::Idle;
+    pub(crate) fn copy_path(&mut self) {
+        let value = self.launch().and_then(|launch| match launch {
+            Ok(spec) => Some(spec.command_text()),
+            Err(_) => None,
+        });
+        self.copy_value(value);
     }
 
-    pub(crate) fn copy_prompt(&mut self) {
-        let Some(prompt) = self.prompt.clone() else {
-            self.copy_status = CopyStatus::Failed(CopyFailure::NoPrompt);
+    pub(crate) fn copy_arguments(&mut self) {
+        let value = self.launch().and_then(|launch| match launch {
+            Ok(spec) if !spec.args.is_empty() => Some(spec.arguments_text()),
+            _ => None,
+        });
+        self.copy_value(value);
+    }
+
+    fn copy_value(&mut self, value: Option<String>) {
+        let Some(value) = value else {
+            self.copy_status = CopyStatus::Failed(CopyFailure::Unavailable);
             return;
         };
         if self.clipboard.is_none() {
@@ -120,17 +83,10 @@ impl McpSetupState {
             self.copy_status = CopyStatus::Failed(CopyFailure::ClipboardOpen(None));
             return;
         };
-        self.copy_status = match clipboard.set_text(prompt) {
+        self.copy_status = match clipboard.set_text(value) {
             Ok(()) => CopyStatus::Copied,
             Err(error) => CopyStatus::Failed(CopyFailure::ClipboardWrite(error.to_string())),
         };
-    }
-}
-
-fn build_prompt(mode: McpPromptMode, spec: &McpLaunchSpec) -> Result<String, McpSetupError> {
-    match mode {
-        McpPromptMode::PersistentSetup => mcp_setup::build_setup_prompt(spec),
-        McpPromptMode::OneTimeUse => mcp_setup::build_one_time_prompt(spec),
     }
 }
 

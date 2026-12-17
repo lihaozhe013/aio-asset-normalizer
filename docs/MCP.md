@@ -58,42 +58,29 @@ installed package rather than a Cargo `target` directory for normal use.
 
 Open the **Connect AI** tab in the page navigation row, or choose
 **File → Connect AI**. The page detects the MCP server shipped with the
-running application, shows the resolved command and arguments, and generates
-one setup prompt for the AI client currently in use. Select **Copy setup prompt**
-and paste the result into that client's agent. The agent is asked to preserve
-existing MCP settings, avoid replacing a conflicting server entry without
-asking, reconnect the server, verify the required tools, and call the read-only
-`session_list` tool.
+running application and shows the resolved executable path plus its stdio
+arguments. Select **Copy** on either value to copy it into the MCP client's
+configuration, or select the text directly. When the installation needs no
+arguments, only the executable path is shown. The page intentionally stops
+there: how the client stores the entry (persistent configuration or a temporary
+connection) is up to you and your agent.
 
 To inspect app-side GUI session activity or stop an active GUI task, expand
 **MCP diagnostics** on the page. This status only describes the application's
 GUI bridge and does not confirm that an AI client has configured or connected
 the MCP server.
 
-Switch the page to **One-time use** when you want an agent to use MCP for the
-current task without registering a persistent server. This prompt asks the
-agent to launch the detected command directly as a temporary stdio child
-process, negotiate MCP, inspect tool schemas, perform the requested task, and
-close the process when finished. The agent can use an MCP client SDK already
-available in its environment or a temporary Python 3 standard-library client;
-the prompt does not ask it to install dependencies or edit client/project
-configuration. The process must stay alive for related calls such as job
-polling, then be closed. The agent must say if its execution sandbox cannot
-launch or manage a local child process and must not silently switch to
-persistent configuration.
-
-The page reports **Copied** only when the system clipboard accepts the full
-prompt. If clipboard access fails, select and copy the prompt from its preview.
-The page does not confirm that the AI client has loaded the server; the agent
-reports connection status after it verifies the tools. Some clients require a
-restart before the server appears.
+The page reports **Copied** only when the system clipboard accepts the value.
+If clipboard access fails, select and copy the text from the page. The page
+does not confirm that the AI client has loaded the server; some clients require
+a restart before the server appears.
 
 The launch data is resolved from the running installation each time the page
 is opened or refreshed. Windows and macOS use the MCP executable beside the GUI;
 Linux binary installations use the sibling MCP executable. Linux AppImages use
 the outer `.AppImage` path with `--mcp`, never the temporary mount directory.
 If the matching MCP executable or a stable AppImage path cannot be found, the
-page explains the issue and disables copying until the path can be resolved.
+page explains the issue instead of showing a path.
 Development builds use the MCP binary beside the GUI in the build output; move
 or rebuild both binaries together before configuring an agent.
 

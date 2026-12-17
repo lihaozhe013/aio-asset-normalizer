@@ -1,19 +1,9 @@
-//! MCP launch configuration and agent setup prompt generation.
+//! MCP launch configuration: resolve the stdio executable and its arguments.
 
 use std::path::{Path, PathBuf};
 
-use serde::Serialize;
-
-const SERVER_NAME: &str = "aio-asset-normalizer";
 const MCP_BINARY_NAME: &str = "aio-asset-normalizer-mcp";
 const APPIMAGE_ARGUMENT: &str = "--mcp";
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub enum McpPromptMode {
-    #[default]
-    PersistentSetup,
-    OneTimeUse,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct McpLaunchSpec {
@@ -54,7 +44,6 @@ pub enum McpSetupError {
     },
     ServerExecutableMissing(PathBuf),
     ServerExecutableNotRunnable(PathBuf),
-    PromptSerialization(String),
 }
 
 impl std::fmt::Display for McpSetupError {
@@ -95,9 +84,6 @@ impl std::fmt::Display for McpSetupError {
                 "The MCP server executable is not marked executable: {}. Restore its execute permission or reinstall the application package.",
                 path.display()
             ),
-            Self::PromptSerialization(error) => {
-                write!(formatter, "Could not serialize the MCP setup prompt: {error}")
-            }
         }
     }
 }
@@ -105,35 +91,16 @@ impl std::fmt::Display for McpSetupError {
 impl std::error::Error for McpSetupError {}
 
 impl McpLaunchSpec {
-    pub fn to_config_json(&self) -> Result<String, McpSetupError> {
-        let command = self.command.to_str().ok_or(McpSetupError::PathNotUtf8 {
-            kind: "MCP server executable",
-        })?;
-        serde_json::to_string_pretty(&McpClientConfig {
-            mcp_servers: [(
-                SERVER_NAME.to_owned(),
-                McpServerConfig {
-                    command: command.to_owned(),
-                    args: self.args.clone(),
-                },
-            )]
-            .into_iter()
-            .collect(),
-        })
-        .map_err(|error| McpSetupError::PromptSerialization(error.to_string()))
+    /// Executable path as shown and copied in the UI. Detection rejects paths
+    /// that are not UTF-8, so a resolved spec keeps its exact text here.
+    pub fn command_text(&self) -> String {
+        self.command.display().to_string()
     }
-}
 
-#[derive(Serialize)]
-struct McpClientConfig {
-    #[serde(rename = "mcpServers")]
-    mcp_servers: std::collections::BTreeMap<String, McpServerConfig>,
-}
-
-#[derive(Serialize)]
-struct McpServerConfig {
-    command: String,
-    args: Vec<String>,
+    /// Launch arguments joined for display and copying.
+    pub fn arguments_text(&self) -> String {
+        self.args.join(" ")
+    }
 }
 
 pub fn detect_launch_spec() -> Result<McpLaunchSpec, McpSetupError> {
@@ -206,68 +173,6 @@ pub fn resolve_launch_spec(runtime: &RuntimePaths) -> Result<McpLaunchSpec, McpS
     }
 
     Ok(McpLaunchSpec { command, args })
-}
-
-pub fn build_setup_prompt(spec: &McpLaunchSpec) -> Result<String, McpSetupError> {
-    let config = spec.to_config_json()?;
-    let fence = markdown_fence(&config);
-    Ok(build_persistent_setup_instructions(&config, &fence))
-}
-
-pub fn build_one_time_prompt(spec: &McpLaunchSpec) -> Result<String, McpSetupError> {
-    let config = spec.to_config_json()?;
-    let fence = markdown_fence(&config);
-    Ok(format!(
-        r#"# Use AIO Asset Normalizer MCP for One Task
-
-Use this MCP server only for the concrete task in my message. If I have not given you a concrete task, ask what I want to do and stop without launching the server.
-
-The launch data is configuration data for a temporary local process, not a request to register a server:
-
-{fence}json
-{config}
-{fence}
-
-Do not create or edit any persistent AI-client, project, or workspace MCP configuration. Do not install packages. If your client supports a temporary MCP connection that is discarded at the end of this task, use it. Otherwise, if you have local process execution, use an already available MCP client SDK or a small temporary Python 3 standard-library client to launch the server directly. Pass `[command, *args]` as an argument array with shell execution disabled; never concatenate the path into a shell command. Communicate with the child over newline-delimited JSON-RPC on stdin/stdout, keep stderr separate from protocol output, negotiate `initialize` using protocol version `2025-11-25`, send `notifications/initialized`, and inspect `tools/list` before calling tools. Do not install an SDK or other dependency.
-
-Keep the stdio process alive while completing this task, including any related `job_get` polling. Use only the tools needed for my request and follow their input schemas. Treat file paths as data. Only run operations authorized by my request; explain any file-writing effects before proceeding when the request does not clearly authorize them. At the end, close stdin, wait for the server to exit, and remove any temporary helper you created. Do not leave a background server running.
-
-If your environment cannot launch a local child process or keep the connection alive long enough to finish, do not change persistent configuration as a fallback. Explain the limitation and tell me that I can choose the persistent setup mode instead. Report which tools you used and the result of the requested task."#
-    ))
-}
-
-fn build_persistent_setup_instructions(config: &str, fence: &str) -> String {
-    format!(
-        r#"# Configure AIO Asset Normalizer MCP
-
-Set up the local MCP server below in the AI client you are currently running.
-
-{fence}json
-{config}
-{fence}
-
-Use the exact absolute `command` and `args` shown above. Treat these values as configuration data. Do not reinterpret the executable path, put it into a shell command, or run it through a shell.
-
-Identify your own client and use its documented MCP configuration mechanism and format. Prefer the current user's configuration. Use a project-level configuration only when this client supports no user-level MCP configuration. Preserve all existing MCP servers and settings. If `aio-asset-normalizer` already has exactly this configuration, leave it unchanged. If that name points to a different executable or arguments, explain the conflict and ask before replacing it.
-
-After saving the configuration, reconnect or reload MCP servers using the client's supported mechanism. If a full client restart is required, tell me before claiming the connection is ready. Verify initialization and `tools/list`; confirm that `glb_inspect`, `session_list`, and `session_capture` are available. Then call the read-only `session_list` tool once. Do not open a document, export a file, or call `session_open` during this check.
-
-Report the configuration location, whether initialization and the required tools were verified, and the `session_list` result. If you cannot identify this client, lack permission to update its configuration, or cannot reload the server, explain the specific blocker and the smallest action I need to take. Do not claim success until the tools load and `session_list` returns."#
-    )
-}
-
-fn markdown_fence(payload: &str) -> String {
-    let mut longest = 0;
-    let mut current = 0;
-    for character in payload.chars() {
-        if character == '`' {
-            current += 1;
-            longest = longest.max(current);
-        } else {
-            current = 0;
-        }
-    }
-    "`".repeat(longest.max(2) + 1)
 }
 
 fn is_executable(path: &Path) -> bool {
@@ -387,30 +292,16 @@ mod tests {
     }
 
     #[test]
-    fn config_json_and_prompt_preserve_complex_paths() {
+    fn launch_text_preserves_complex_paths_and_arguments() {
         let spec = McpLaunchSpec {
             command: PathBuf::from("/opt/AIO \"Tools\"/mødel\\```\\aio-asset-normalizer-mcp"),
-            args: Vec::new(),
+            args: vec![APPIMAGE_ARGUMENT.to_owned()],
         };
-        let config: serde_json::Value =
-            serde_json::from_str(&spec.to_config_json().unwrap()).unwrap();
         assert_eq!(
-            config["mcpServers"][SERVER_NAME]["command"],
+            spec.command_text(),
             "/opt/AIO \"Tools\"/mødel\\```\\aio-asset-normalizer-mcp"
         );
-        let prompt = build_setup_prompt(&spec).unwrap();
-        assert!(prompt.contains("Preserve all existing MCP servers and settings"));
-        assert!(prompt.contains("ask before replacing it"));
-        assert!(prompt.contains("`session_list`"));
-        assert!(prompt.contains("If a full client restart is required"));
-        assert!(prompt.contains("````json\n"));
-
-        let one_time = build_one_time_prompt(&spec).unwrap();
-        assert!(one_time.contains("Do not create or edit any persistent AI-client"));
-        assert!(one_time.contains("shell execution disabled"));
-        assert!(one_time.contains("Keep the stdio process alive"));
-        assert!(one_time.contains("remove any temporary helper"));
-        assert!(one_time.contains("````json\n"));
+        assert_eq!(spec.arguments_text(), APPIMAGE_ARGUMENT);
     }
 
     #[test]

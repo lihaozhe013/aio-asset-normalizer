@@ -251,7 +251,7 @@ Generated log files are local artifacts and must remain untracked.
 Run `make build` to build the release GUI and MCP server, then configure an MCP
 client with the paths described in `docs/MCP.md`.
 
-### GUI setup prompt
+### MCP launch path on the Connect AI page
 
 1. Switch to the **Connect AI** tab from each of GLB Editor, BVH Studio, and
    FBX Converter. Confirm the page opens inside the tab row (four tabs, no
@@ -262,38 +262,29 @@ client with the paths described in `docs/MCP.md`.
    same tab.
 2. Confirm a packaged installation reports the MCP executable beside the GUI
    on Windows and macOS, and the sibling executable on a Linux binary install.
-   In an AppImage run, confirm the command is the absolute outer `.AppImage`
-   path and the arguments contain only `--mcp`; no temporary mount path should
-   appear.
-3. Confirm the prompt preview contains that same command and arguments, and its
-   JSON remains valid when the installation path contains spaces, quotes,
-   backslashes, or Unicode. Confirm **Connection details** shows the service
-   name and stdio transport.
-4. Copy the prompt and paste it into a supported local AI agent. Confirm it
-   identifies the client, preserves unrelated MCP settings, and asks before
-   replacing a conflicting `aio-asset-normalizer` entry. Have it reconnect,
-   verify `glb_inspect`, `session_list`, and `session_capture`, and call
-   `session_list` without opening a document or exporting a file. Repeat the
-   prompt and confirm an identical entry is not duplicated.
+   In an AppImage run, confirm the displayed path is the absolute outer
+   `.AppImage` path with a stdio arguments row containing only `--mcp`; no
+   temporary mount path should appear. On installations without arguments,
+   confirm the arguments row is absent.
+3. Confirm the path is shown verbatim for installations containing spaces,
+   quotes, backslashes, or Unicode. Confirm no setup prompt, preview, or mode
+   selector is present on the page.
+4. Use **Copy** next to the path and next to the arguments and paste each into
+   an MCP client configuration; confirm the copied text matches the displayed
+   value.
 5. Confirm clipboard feedback says **Copied** only after a successful system
    clipboard write. If clipboard access fails, confirm an error is shown and
-   the prompt can still be selected and copied from the preview.
+   the value can still be selected and copied manually.
 6. Hide or remove the sibling MCP executable and refresh. Confirm the page
-   shows an actionable error and disables copying. For Unix builds, remove its
-   execute permission and confirm the page reports that separately. For an
-   AppImage run, confirm incomplete runtime paths or an executable outside
-   `APPDIR` do not produce a temporary mount path.
+   shows an actionable error instead of a path, and that no copy buttons are
+   shown. For Unix builds, remove its execute permission and confirm the page
+   reports that separately. For an AppImage run, confirm incomplete runtime
+   paths or an executable outside `APPDIR` do not produce a temporary mount
+   path.
 7. Resize the application to a small window. Confirm the page can scroll, and
-   resolving its command again with **Refresh** does not persist a copied
-   absolute path in preferences. Switch to another tab and back and confirm the
-   selected mode is preserved while the launch data is re-detected.
-8. Switch between **Configure agent** and **One-time use**. Confirm each mode
-   copies its matching prompt with the same launch command and arguments. In
-   one-time mode, confirm the agent prompt requires local process execution,
-   forbids persistent configuration changes and dependency installation, keeps
-   the process alive through related calls, and closes it afterward. Test in a
-   client sandbox that blocks child processes and confirm the prompt directs
-   the agent to report the limitation without falling back to persistent setup.
+   resolving its path again with **Refresh** does not persist a copied absolute
+   path in preferences. Switch to another tab and back and confirm the launch
+   data is re-detected.
 
 1. Launch the MCP executable through the client. Confirm `initialize` negotiates
    successfully, `tools/list` exposes typed schemas, and stdout contains only
